@@ -1,0 +1,31 @@
+name: Headless runner syntax
+
+on:
+  push:
+    branches:
+      - jarvis/chromebook-headless-integration
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile headless integration modules
+        run: |
+          python -m py_compile \
+            headless_runner.py \
+            core/gemini.py \
+            core/action_loader.py \
+            core/tasks/brain.py \
+            core/tasks/desktop.py \
+            core/tasks/engine.py \
+            core/routines/desktop.py \
+            core/routines/engine.py \
+            memory/memory_manager.py \
+            dashboard/server.py
