@@ -380,10 +380,17 @@ class HeadlessJarvis:
     async def run(self):
         self.loop = asyncio.get_running_loop()
         pairing_key = self.dashboard.new_key()
+        host_ip = "localhost"
         try:
-            host_ip = socket.gethostbyname(socket.gethostname())
+            # UDP connect selects the active interface without sending data.
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                probe.connect(("8.8.8.8", 80))
+                host_ip = probe.getsockname()[0]
+            finally:
+                probe.close()
         except OSError:
-            host_ip = "localhost"
+            pass
         print("\n" + "=" * 58)
         print("JARVIS HEADLESS DASHBOARD")
         print(f"Pairing key: {pairing_key}")
