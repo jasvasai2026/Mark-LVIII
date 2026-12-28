@@ -139,9 +139,13 @@ class RoutineEngine:
             self._thread = threading.Thread(target=self._loop, daemon=True, name="routines")
             self._thread.start()
 
-    def shutdown(self) -> None:
+    def shutdown(self, wait: float = 0.0) -> None:
+        """Stop the scheduler and optionally wait for its thread to exit."""
         self._stop.set()
         self._wake.set()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(max(0.0, float(wait)))
 
     def poke(self) -> None:
         """Look again now — the assistant just became able to speak, say."""
