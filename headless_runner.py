@@ -153,6 +153,26 @@ class HeadlessJarvis:
         for token, value in replacements.items():
             template = template.replace(token, value)
 
+        # The shared desktop prompt contains HUD/avatar language. Replace those
+        # claims here rather than changing the desktop app's own prompt.
+        template = template.replace(
+            "You are " + self.assistant_name + ", a voice assistant running as a native desktop\n"
+            "application on this machine (" + f"{platform.system()} {platform.release()}" + ").",
+            "You are " + self.assistant_name + ", a headless text assistant running on this machine "
+            f"({platform.system()} {platform.release()}) and reachable through its remote dashboard."
+        )
+        template = template.replace(
+            'You have a body: the animated head in the centre of the window is your face, not\n'
+            'a graphic you can review. Say "my face", "I look" — never "the avatar" or "it".\n'
+            'So a screen capture containing this window is you looking in a mirror; answer\n'
+            'about your own face in the first person, with an opinion about it.\n\n'
+            'Images are labelled. A webcam frame shows the USER and their room; a screen\n'
+            'capture shows their COMPUTER. Never read a screen capture as a photo of the user.',
+            "You have no animated body or camera feed in this headless build. Do not claim "
+            "to see a face, webcam image or screen unless an available action actually "
+            "returns that data."
+        )
+
         memory_block = format_memory_for_prompt(load_memory())
         identity = (
             f"[USER ADDRESS]\nAddress the user as {self.user_name} when natural.\n\n"
@@ -206,7 +226,7 @@ class HeadlessJarvis:
 
     async def _deliver_background(self, instruction):
         try:
-            answer = await self.ask(instruction, allow_tools=False, record_user=False)
+            answer = await self.ask(instruction, allow_tools=False, record_user=True)
             self.speak(answer or "The background task has finished.")
         except Exception:
             logging.exception("Background delivery failed")
@@ -273,6 +293,9 @@ class HeadlessJarvis:
                         category = args.get("category", "notes")
                         key = str(args.get("key") or "").strip()
                         value = str(args.get("value") or "").strip()
+                        valid_categories = {"identity", "preferences", "projects", "relationships", "wishes", "notes"}
+                        if category not in valid_categories:
+                            category = "notes"
                         if not key or not value:
                             result_text = "Memory not saved: key and value are required."
                         else:
@@ -311,9 +334,10 @@ class HeadlessJarvis:
     def _trim_history(self):
         # Keep whole user/model/tool groups; never leave a tool response detached
         # from the call that requested it.
-        if len(self.turns) > MAX_TURNS:
-            self.turns = self.turns[-MAX_TURNS:]
-            while self.turns and self.turns[0].get("role") == "tool":
+        while len(self.turns) > MAX_TURNS:
+            self.turns.pop(0)
+            # Start at a complete user turn, never at a detached model/tool reply.
+            while self.turns and self.turns[0].get("role") != "user":
                 self.turns.pop(0)
 
     async def process_commands(self):
@@ -373,7 +397,14 @@ class HeadlessJarvis:
             logging.exception("Routine startup notification failed")
 
         try:
-            await asyncio.gather(serve_task, command_task)
+            done, pending = await asyncio.wait(
+                {serve_task, command_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in done:
+                task.result()
+            for task in pending:
+                task.cancel()
         finally:
             self._closing = True
             self._ready = False
