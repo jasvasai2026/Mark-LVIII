@@ -61,6 +61,13 @@ def engine():
     return _engine
 
 
+def shutdown(wait: float = 0.0) -> None:
+    """Stop the shared task engine, if this process created one."""
+    eng = _engine
+    if eng is not None:
+        eng.shutdown(wait=wait)
+
+
 def _call(method: str, *args) -> None:
     fn = getattr(_player, method, None)
     if callable(fn):
