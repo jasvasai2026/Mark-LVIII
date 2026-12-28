@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import platform
+import socket
 import threading
 import time
 from datetime import datetime
@@ -204,9 +205,9 @@ class HeadlessJarvis:
         })
 
     def show_content(self, title, body):
-        self._broadcast_threadsafe({
-            "type": "content", "title": str(title), "text": str(body),
-        })
+        # The current dashboard transcript renders log messages, not a separate
+        # content event. Keep task reports visible in that supported channel.
+        self.speak(f"{title}\n{body}")
 
     def _broadcast_threadsafe(self, message):
         loop = self.loop
@@ -379,11 +380,15 @@ class HeadlessJarvis:
     async def run(self):
         self.loop = asyncio.get_running_loop()
         pairing_key = self.dashboard.new_key()
-        host_ip = "localhost"
+        try:
+            host_ip = socket.gethostbyname(socket.gethostname())
+        except OSError:
+            host_ip = "localhost"
         print("\n" + "=" * 58)
         print("JARVIS HEADLESS DASHBOARD")
         print(f"Pairing key: {pairing_key}")
-        print(f"Local URL: http://{host_ip}:8000")
+        print(f"Local URL: http://localhost:8000")
+        print(f"Phone URL: http://{host_ip}:8000")
         print("Pairing key expires in 10 minutes.")
         print("=" * 58 + "\n")
 
