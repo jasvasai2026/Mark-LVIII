@@ -16,7 +16,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Compile headless integration modules
+      - name: Install dashboard test dependencies
+        run: python -m pip install fastapi uvicorn cryptography
+      - name: Compile headless integration modules and tests
         run: |
           python -m py_compile \
             headless_runner.py \
@@ -28,4 +30,7 @@ jobs:
             core/routines/desktop.py \
             core/routines/engine.py \
             memory/memory_manager.py \
-            dashboard/server.py
+            dashboard/server.py \
+            tools/test_headless_lifecycle.py
+      - name: Run lifecycle regression tests
+        run: python -m unittest tools.test_headless_lifecycle -v
