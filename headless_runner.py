@@ -401,28 +401,39 @@ class HeadlessJarvis:
 
         serve_task = asyncio.create_task(self.dashboard.serve(), name="dashboard")
         command_task = asyncio.create_task(self.process_commands(), name="commands")
-        await asyncio.sleep(0.5)
-        self._ready = True
         try:
-            self.routines.session_started(awake=True)
-        except Exception:
-            logging.exception("Routine startup notification failed")
+            await asyncio.sleep(0.5)
+            self._ready = True
+            try:
+                self.routines.session_started(awake=True)
+            except Exception:
+                logging.exception("Routine startup notification failed")
 
-        try:
-            done, pending = await asyncio.wait(
+            done, _pending = await asyncio.wait(
                 {serve_task, command_task},
                 return_when=asyncio.FIRST_COMPLETED,
             )
             for task in done:
                 task.result()
-            for task in pending:
-                task.cancel()
         finally:
             self._closing = True
             self._ready = False
-            self.routines.shutdown()
-            command_task.cancel()
-            serve_task.cancel()
+
+            # Stop background schedulers before cancelling the async services.
+            # Their joins run in a thread so the event loop stays responsive.
+            try:
+                await asyncio.to_thread(routine_desktop.shutdown, 2.0)
+            except Exception:
+                logging.exception("Routine scheduler shutdown failed")
+            try:
+                await asyncio.to_thread(task_desktop.shutdown, 2.0)
+            except Exception:
+                logging.exception("Task engine shutdown failed")
+
+            for task in (command_task, serve_task):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(command_task, serve_task, return_exceptions=True)
             await self._save_session()
 
 
