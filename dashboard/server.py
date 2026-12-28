@@ -1263,9 +1263,8 @@ class DashboardServer:
         # loud, repeated warning when it cannot. The page keeps working either
         # way; without a secure context it simply cannot encrypt, and it says
         # so on screen rather than pretending.
-        if use_ssl:
-            asyncio.create_task(self._serve_redirector())
-        else:
+        redirect_task = None
+        if not use_ssl:
             print("[Dashboard] Plain HTTP on your local network. Commands are "
                   "not encrypted; the pairing key still gates access.")
             print('[Dashboard] For HTTPS set "dashboard_https": true in '
@@ -1307,6 +1306,16 @@ class DashboardServer:
             return
         _probe.close()
 
+        if use_ssl:
+            redirect_task = asyncio.create_task(
+                self._serve_redirector(), name="dashboard-http-redirector"
+            )
+
         print(f"[Dashboard] {self.get_url()}")
         print("[Dashboard] Press 'Remote Control' in JARVIS UI to get the QR code.")
-        await uvicorn.Server(cfg).serve()
+        try:
+            await uvicorn.Server(cfg).serve()
+        finally:
+            if redirect_task is not None:
+                redirect_task.cancel()
+                await asyncio.gather(redirect_task, return_exceptions=True)
