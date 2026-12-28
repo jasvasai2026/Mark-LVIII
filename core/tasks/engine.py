@@ -164,17 +164,27 @@ class TaskEngine:
             self._thread.start()
 
     def shutdown(self, wait: float = 0.0) -> None:
-        """Stop taking new rounds. Running tasks stop after the round in flight
-        and stay `running` on disk, which is exactly what a restart resumes."""
+        """Stop scheduling and ask workers to stop at their next safe checkpoint.
+
+        Running tasks remain recoverable on disk. The wait value bounds the
+        total time spent joining scheduler and workers; it cannot interrupt a
+        model request or tool that is already executing.
+        """
         self._stop.set()
         self._wake.set()
         with self._lock:
             for flags in self._flags.values():
                 flags["halt"] = True
+            scheduler = self._thread
             workers = list(self._workers.values())
-        deadline = time.monotonic() + wait
-        for th in workers:
-            th.join(max(0.0, deadline - time.monotonic()))
+
+        deadline = time.monotonic() + max(0.0, float(wait))
+        current = threading.current_thread()
+        if scheduler is not None and scheduler is not current:
+            scheduler.join(max(0.0, deadline - time.monotonic()))
+        for worker in workers:
+            if worker is not current:
+                worker.join(max(0.0, deadline - time.monotonic()))
 
     def _recover(self) -> None:
         for t in self.store.all():
