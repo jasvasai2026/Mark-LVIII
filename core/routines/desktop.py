@@ -81,6 +81,13 @@ def engine():
     return _engine
 
 
+def shutdown(wait: float = 0.0) -> None:
+    """Stop the shared routine scheduler, if it has been started."""
+    eng = _engine
+    if eng is not None:
+        eng.shutdown(wait=wait)
+
+
 def set_builtin_enabled(name: str, enabled: bool) -> None:
     """The HUD's switch for a built-in routine (MORNING BRIEF) turned it on or off."""
     eng = _engine
